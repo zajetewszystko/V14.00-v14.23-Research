@@ -12,7 +12,8 @@
  */
 'use strict';
 const { execFileSync } = require('child_process');
-const ROOT = 'C:/Users/renat/Projects/PS5-14.10-Research';
+const path = require('path');
+const ROOT = path.resolve(__dirname, '..', '..');
 const show = p => execFileSync('git', ['show', 'upstream/master:' + p], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 });
 const body = id => execFileSync('gh', ['api', 'repos/ZigZagBoi1/PS5-14.10-Research/issues/comments/' + id, '--jq', '.body'], { encoding: 'utf8' });
 

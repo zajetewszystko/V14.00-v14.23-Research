@@ -19,7 +19,7 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const GALB = process.env.GALBERIK_DIR || 'C:/Users/renat/Projects/galberik-userland/document/en/ps5/src';
+const GALB = process.env.GALBERIK_DIR || path.resolve(__dirname, '..', '..', '..', 'galberik-userland', 'document', 'en', 'ps5', 'src');
 const payloadSrc = fs.readFileSync(path.join(ROOT, 'probes', 'phase13_webkit', 'p900_sys622_reachability.js'), 'utf8');
 const arenaSrc = fs.readFileSync(path.join(GALB, 'native', 'arena.js'), 'utf8');
 const coreSrc = fs.readFileSync(path.join(GALB, 'core.js'), 'utf8');
