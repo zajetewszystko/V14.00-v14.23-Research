@@ -1,0 +1,40 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PS5 14.10 — repeated RAB transfer cycles</title>
+<style>
+body{font:16px sans-serif;margin:20px;background:#10131a;color:#eee}
+h2{font-size:21px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#202632;padding:14px;border-radius:8px;font-size:13px}
+</style>
+<h2>PS5 14.10 — repeated RAB resize / transfer / detach</h2>
+<p>12 bounded cycles; small valid buffers only. No out-of-bounds access or memory corruption.</p>
+<pre id="o">Starting checks...</pre>
+<script>
+(async()=>{
+ const o=document.getElementById('o'),r={ua:navigator.userAgent,cycles:[],summary:{}};
+ const workerSrc=`onmessage=e=>{try{const b=e.data;const before=Array.from(new Uint8Array(b));b.resize(12);const after=Array.from(new Uint8Array(b));postMessage({ok:true,before,after,byteLength:b.byteLength,maxByteLength:b.maxByteLength,resizable:b.resizable===true})}catch(x){postMessage({ok:false,error:x.name+': '+x.message})}}`;
+ const url=URL.createObjectURL(new Blob([workerSrc],{type:'text/javascript'}));
+ const w=new Worker(url);
+ try{
+  for(let i=0;i<12;i++){
+   const b=new ArrayBuffer(8,{maxByteLength:16}),fixed=new Uint8Array(b,0,4),tracking=new Uint8Array(b);
+   const expected=[i+1,i+11,i+21,i+31,0,0,0,0];fixed.set(expected.slice(0,4));
+   const receiver=await new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>reject(new Error('worker timeout at cycle '+i)),2000);
+    const handler=e=>{clearTimeout(timer);w.removeEventListener('message',handler);resolve(e.data)};
+    w.addEventListener('message',handler);w.postMessage(b,[b]);
+   });
+   const senderDetached=b.byteLength===0&&fixed.length===0&&tracking.length===0;
+   const ok=receiver.ok===true&&receiver.byteLength===12&&receiver.maxByteLength===16&&receiver.resizable===true&&senderDetached&&receiver.before.slice(0,4).every((v,j)=>v===expected[j]);
+   r.cycles.push({cycle:i+1,receiverOk:receiver.ok,receiverLength:receiver.byteLength,receiverMax:receiver.maxByteLength,receiverResizable:receiver.resizable,senderDetached,fixedViewAfterDetach:fixed.length,trackingViewAfterDetach:tracking.length,receiverBytesBeforeResize:receiver.before,receiverBytesAfterResize:receiver.after,pass:ok});
+   o.textContent=JSON.stringify(r,null,2);
+   if(!ok)break;
+  }
+ }catch(e){r.error=e.name+': '+e.message}
+ finally{w.terminate();URL.revokeObjectURL(url)}
+ r.summary={completed:r.cycles.length,passed:r.cycles.filter(x=>x.pass).length,failed:r.cycles.filter(x=>!x.pass).length,allPassed:r.cycles.length===12&&r.cycles.every(x=>x.pass)};
+ r.note='Single-session semantic consistency check only. Passing results do not imply a security flaw or exploitability.';
+ o.textContent=JSON.stringify(r,null,2);
+})().catch(e=>document.getElementById('o').textContent='FATAL '+e);
+</script>
