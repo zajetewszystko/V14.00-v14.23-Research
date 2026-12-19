@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width,initial-scale=1'>
+<title>PS5 14.10 — storage and messaging diagnostics</title>
+<style>body{font:17px sans-serif;margin:22px;background:#10131a;color:#eee}h1{font-size:22px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#202632;padding:14px;border-radius:8px;font-size:13px}</style>
+<h1>PS5 14.10 — storage and messaging diagnostics</h1>
+<p>Read-only capability checks with temporary test values removed after each test. No exploit, memory access, or system changes.</p>
+<pre id='out'>Running checks...</pre>
+<script>
+(async()=>{const r={ua:navigator.userAgent,tests:{}};const t=r.tests;const token='ps5diag-'+Date.now()+'-'+Math.random().toString(16).slice(2);
+for(const kind of ['localStorage','sessionStorage']){try{const s=window[kind],k='__ps5_diag_temp__';s.setItem(k,token);const got=s.getItem(k);s.removeItem(k);t[kind]={available:true,writeRead:got===token,cleanup:s.getItem(k)===null}}catch(e){t[kind]={available:false,error:String(e)}}}
+try{t.cacheStorage={available:typeof caches!=='undefined',open:false};if(typeof caches!=='undefined'){const name='ps5-diag-temporary';const c=await caches.open(name);const req=new Request(location.origin+'/__ps5_diag_cache_probe__');await c.put(req,new Response('cache-ok'));const hit=await c.match(req);t.cacheStorage.open=true;t.cacheStorage.roundTrip=!!hit&&(await hit.text())==='cache-ok';await caches.delete(name);t.cacheStorage.cleanup=!(await caches.has(name))}}catch(e){t.cacheStorage.error=String(e)}
+try{t.broadcastChannel=await new Promise(resolve=>{if(typeof BroadcastChannel==='undefined'){resolve({available:false});return}const name='ps5-diag-'+Date.now();const a=new BroadcastChannel(name),b=new BroadcastChannel(name);const timer=setTimeout(()=>{a.close();b.close();resolve({available:true,status:'timeout'})},1200);b.onmessage=e=>{clearTimeout(timer);a.close();b.close();resolve({available:true,status:'ok',value:e.data})};a.postMessage('broadcast-ok')})}catch(e){t.broadcastChannel={error:String(e)}}
+try{t.compressionStream={available:typeof CompressionStream==='function',decompressionStream:typeof DecompressionStream==='function'};if(typeof CompressionStream==='function'&&typeof DecompressionStream==='function'){const input=new TextEncoder().encode('PS5-14.10-diagnostic');const cs=new CompressionStream('gzip');const compressed=await new Response(new Blob([input]).stream().pipeThrough(cs)).arrayBuffer();const ds=new DecompressionStream('gzip');const restored=await new Response(new Blob([compressed]).stream().pipeThrough(ds)).arrayBuffer();t.compressionStream.roundTrip=new TextDecoder().decode(restored)==='PS5-14.10-diagnostic';t.compressionStream.compressedBytes=compressed.byteLength;t.compressionStream.restoredBytes=restored.byteLength}}catch(e){t.compressionStream.error=String(e)}
+try{t.textEncoderDecoder={available:typeof TextEncoder==='function'&&typeof TextDecoder==='function'};const x='PS5 ✓ 14.10';const y=new TextDecoder().decode(new TextEncoder().encode(x));t.textEncoderDecoder.roundTrip=x===y}catch(e){t.textEncoderDecoder.error=String(e)}
+t.presence={indexedDB:typeof indexedDB!=='undefined',serviceWorker:!!(navigator.serviceWorker),broadcastChannel:typeof BroadcastChannel==='function',cacheStorage:typeof caches!=='undefined',compressionStream:typeof CompressionStream==='function'};
+t.note='Storage tests use temporary keys/cache entries and attempt cleanup. No persistent user data is read.';
+document.getElementById('out').textContent=JSON.stringify(r,null,2);
+})();
+</script>

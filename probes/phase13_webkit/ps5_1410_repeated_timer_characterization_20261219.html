@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width,initial-scale=1'>
+<title>PS5 14.10 — repeated timer characterization</title>
+<style>body{font:17px sans-serif;margin:22px;background:#10131a;color:#eee}h1{font-size:22px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#202632;padding:14px;border-radius:8px;font-size:13px}</style>
+<h1>PS5 14.10 — repeated timer characterization</h1>
+<p>Read-only timing checks. No exploit, memory access, or system changes.</p>
+<pre id='out'>Running repeated timing trials...</pre>
+<script>
+(async()=>{
+const summarize=a=>{const s=a.slice().sort((x,y)=>x-y);return {count:a.length,min:s[0]??null,p10:s[Math.floor(s.length*.1)]??null,median:s[Math.floor(s.length*.5)]??null,p90:s[Math.floor(s.length*.9)]??null,max:s[s.length-1]??null,firstDistinct:[...new Set(s.map(x=>+x.toFixed(4)))].slice(0,12)}};
+async function trial(read,ms){let p=read(),d=[],calls=0,end=Date.now()+ms;while(Date.now()<end){let slice=Date.now()+5;while(Date.now()<slice){let n=read();calls++;if(n>p){d.push(n-p);p=n}}await new Promise(r=>setTimeout(r,0))}return {calls,steps:summarize(d)}}
+const out={ua:navigator.userAgent,secureContext:isSecureContext,trialDurationMs:500,mainThread:{performanceNow:[],dateNow:[]},worker:{status:'not run'}};
+for(let i=0;i<5;i++){out.mainThread.performanceNow.push(await trial(()=>performance.now(),500));out.mainThread.dateNow.push(await trial(()=>Date.now(),500));}
+try{out.worker=await new Promise(resolve=>{let u=URL.createObjectURL(new Blob([`onmessage=async()=>{const read=()=>performance.now();let p=read(),d=[],calls=0,end=Date.now()+500;while(Date.now()<end){let slice=Date.now()+5;while(Date.now()<slice){let n=read();calls++;if(n>p){d.push(n-p);p=n}}await new Promise(r=>setTimeout(r,0))}d.sort((a,b)=>a-b);postMessage({calls,count:d.length,min:d[0]??null,median:d[Math.floor(d.length/2)]??null,max:d[d.length-1]??null})}`],{type:'text/javascript'}));let w=new Worker(u),t=setTimeout(()=>{w.terminate();URL.revokeObjectURL(u);resolve({status:'timeout'})},3000);w.onmessage=e=>{clearTimeout(t);w.terminate();URL.revokeObjectURL(u);resolve({status:'ok',...e.data})};w.onerror=e=>{clearTimeout(t);w.terminate();URL.revokeObjectURL(u);resolve({status:'error',message:e.message})};w.postMessage(1)})}catch(e){out.worker={status:'exception',message:String(e)}}
+out.note='Single-session repeated browser observations only. Not CPU-cycle timing, JIT evidence, or an exploitability test.';
+document.getElementById('out').textContent=JSON.stringify(out,null,2);
+})();
+</script>

@@ -1,0 +1,36 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PS5 14.10 — RAB worker transfer and views</title>
+<style>body{font:17px sans-serif;margin:22px;background:#10131a;color:#eee}h1{font-size:22px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#202632;padding:14px;border-radius:8px;font-size:13px}</style>
+<h1>PS5 14.10 — RAB / Worker transfer / views</h1>
+<p>Bounded semantic checks. Small buffers only; no out-of-bounds access, memory corruption, or persistence.</p>
+<pre id="out">Initializing...</pre>
+<script>
+(async()=>{
+ const out=document.getElementById('out'),r={ua:navigator.userAgent,tests:{}};
+ const show=()=>out.textContent=JSON.stringify(r,null,2);
+ const test=(name,fn)=>{try{r.tests[name]=fn()}catch(e){r.tests[name]={error:e.name+': '+e.message}}show()};
+ test('Worker API presence',()=>({worker:typeof Worker,blob:typeof Blob,objectURL:typeof URL.createObjectURL}));
+ test('Resizable buffer and views baseline',()=>{const b=new ArrayBuffer(8,{maxByteLength:24}),fixed=new Uint8Array(b,0,4),tracking=new Uint8Array(b);fixed.set([9,8,7,6]);b.resize(12);return {resizable:b.resizable,maxByteLength:b.maxByteLength,byteLength:b.byteLength,fixedLength:fixed.length,trackingLength:tracking.length,bytes:Array.from(tracking)}});
+ let workerResult;
+ try{
+  workerResult=await new Promise((resolve,reject)=>{
+   const source=`onmessage=e=>{try{const b=e.data;const u=new Uint8Array(b);postMessage({ok:true,byteLength:b.byteLength,maxByteLength:b.maxByteLength,resizable:b.resizable===true,resizeFunction:typeof b.resize==='function',bytes:Array.from(u),viewLength:u.length})}catch(x){postMessage({ok:false,error:x.name+': '+x.message})}}`;
+   const url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
+   const w=new Worker(url);let done=false;
+   const finish=(fn,v)=>{if(done)return;done=true;clearTimeout(timer);w.terminate();URL.revokeObjectURL(url);fn(v)};
+   const timer=setTimeout(()=>finish(reject,new Error('worker timeout after 2500 ms')),2500);
+   w.onmessage=e=>finish(resolve,e.data);w.onerror=e=>finish(reject,new Error('worker error: '+(e.message||'unknown')));
+   const b=new ArrayBuffer(8,{maxByteLength:24});new Uint8Array(b).set([11,22,33,44,55,66,77,88]);
+   w.postMessage(b,[b]);
+   r.senderAfterTransfer={byteLength:b.byteLength,resizable:b.resizable===true};
+  });
+  r.tests['Transfer resizable buffer to Worker']=workerResult;
+ }catch(e){r.tests['Transfer resizable buffer to Worker']={error:e.name+': '+e.message};}
+ show();
+ test('Transfer detachment and sender view',()=>{const b=new ArrayBuffer(8,{maxByteLength:24}),v=new Uint8Array(b);v.set([1,2,3,4]);structuredClone(b,{transfer:[b]});return {senderByteLength:b.byteLength,senderViewLength:v.length,senderViewByteLength:v.byteLength}});
+ test('DataView and TypedArray on same resizable buffer',()=>{const b=new ArrayBuffer(8,{maxByteLength:24}),d=new DataView(b),u=new Uint8Array(b);d.setUint32(0,0x12345678,false);b.resize(12);u[4]=0xaa;return {byteLength:b.byteLength,dataViewRead:d.getUint32(0,false).toString(16),typedArrayWriteVisible:u[4],dataViewByteLength:d.byteLength}});
+ r.note='A Worker transfer may be unavailable due to platform restrictions. Such an error is a compatibility result, not evidence of a security flaw. No GC forcing or exploitability test.';
+ show();
+})().catch(e=>{document.getElementById('out').textContent='FATAL: '+e});
+</script>

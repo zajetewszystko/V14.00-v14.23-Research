@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width,initial-scale=1'>
+<title>PS5 14.10 — bounded storage diagnostics</title>
+<style>body{font:17px sans-serif;margin:22px;background:#10131a;color:#eee}h1{font-size:22px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#202632;padding:14px;border-radius:8px;font-size:13px}</style>
+<h1>PS5 14.10 — bounded storage diagnostics</h1>
+<p>Each test has a timeout. Read-only compatibility checks with temporary values and cleanup.</p>
+<pre id='out'>Starting tests...</pre>
+<script>
+(async()=>{const r={ua:navigator.userAgent,tests:{}};const t=r.tests;const timeout=(p,ms,label)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error(label+' timeout after '+ms+' ms')),ms))]);
+for(const kind of ['localStorage','sessionStorage']){try{const s=window[kind],k='__ps5_diag_temp__';s.setItem(k,'probe');const got=s.getItem(k);s.removeItem(k);t[kind]={available:true,writeRead:got==='probe',cleanup:s.getItem(k)===null}}catch(e){t[kind]={available:false,error:String(e)}}}
+try{t.cacheStorage=await timeout((async()=>{if(typeof caches==='undefined')return {available:false};const name='ps5-diag-temporary';const c=await caches.open(name);const req=new Request(location.origin+'/__ps5_diag_cache_probe__');await c.put(req,new Response('cache-ok'));const hit=await c.match(req);const roundTrip=!!hit&&(await hit.text())==='cache-ok';await caches.delete(name);return {available:true,roundTrip,cleanup:!(await caches.has(name))}})(),2500,'Cache API')}catch(e){t.cacheStorage={error:String(e)}}
+try{t.broadcastChannel=await timeout(new Promise(resolve=>{if(typeof BroadcastChannel==='undefined'){resolve({available:false});return}const name='ps5-diag-'+Date.now();const a=new BroadcastChannel(name),b=new BroadcastChannel(name);b.onmessage=e=>{a.close();b.close();resolve({available:true,status:'ok',value:e.data})};a.postMessage('broadcast-ok')}),1800,'BroadcastChannel')}catch(e){t.broadcastChannel={error:String(e)}}
+try{t.compressionStream=await timeout((async()=>{const available=typeof CompressionStream==='function'&&typeof DecompressionStream==='function';if(!available)return {available:false};const input=new TextEncoder().encode('PS5-14.10-diagnostic');const cs=new CompressionStream('gzip');const compressed=await new Response(new Blob([input]).stream().pipeThrough(cs)).arrayBuffer();const ds=new DecompressionStream('gzip');const restored=await new Response(new Blob([compressed]).stream().pipeThrough(ds)).arrayBuffer();return {available:true,roundTrip:new TextDecoder().decode(restored)==='PS5-14.10-diagnostic',compressedBytes:compressed.byteLength,restoredBytes:restored.byteLength}})(),3000,'Compression streams')}catch(e){t.compressionStream={error:String(e)}}
+try{const x='PS5 ✓ 14.10';t.textEncoderDecoder={available:true,roundTrip:new TextDecoder().decode(new TextEncoder().encode(x))===x}}catch(e){t.textEncoderDecoder={error:String(e)}}
+t.note='Per-test timeouts prevent one unsupported or stalled API from blocking the complete report.';document.getElementById('out').textContent=JSON.stringify(r,null,2);
+})().catch(e=>{document.getElementById('out').textContent='FATAL: '+String(e)});
+</script>
