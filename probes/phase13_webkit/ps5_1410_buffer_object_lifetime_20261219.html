@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PS5 14.10 — buffer and object lifetime diagnostics</title>
+<style>body{font:17px sans-serif;margin:22px;background:#10131a;color:#eee}h1{font-size:22px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#202632;padding:14px;border-radius:8px;font-size:13px}</style>
+<h1>PS5 14.10 — buffer and object lifetime diagnostics</h1>
+<p>Bounded, non-destructive semantic checks. No out-of-bounds access, memory corruption, exploit primitives, or persistent changes.</p>
+<pre id="out">Script loaded. Initializing...</pre>
+<script>
+(async function(){
+ const el=document.getElementById('out'),r={ua:navigator.userAgent,tests:{}};
+ const show=()=>{el.textContent=JSON.stringify(r,null,2)};
+ const run=async(name,fn,ms=1200)=>{el.textContent='Running: '+name+'...';try{r.tests[name]=await Promise.race([Promise.resolve().then(fn),new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout '+ms+' ms')),ms))])}catch(e){r.tests[name]={error:String(e)}}show()};
+ await run('ArrayBuffer basic',()=>{const b=new ArrayBuffer(16),u=new Uint8Array(b);for(let i=0;i<u.length;i++)u[i]=i*7;return {byteLength:b.byteLength,maxIndex:u[15],slice:Array.from(u.slice(4,8)),sliceIndependent:(()=>{const s=b.slice(4,8);new Uint8Array(s)[0]=255;return u[4]!==255})()}});
+ await run('DataView endian and bounds',()=>{const b=new ArrayBuffer(8),d=new DataView(b);d.setUint32(0,0x12345678,false);d.setUint32(4,0x12345678,true);let rangeError=false;try{d.getUint8(8)}catch(e){rangeError=e instanceof RangeError}return {bigEndian:d.getUint32(0,false).toString(16),littleEndian:d.getUint32(4,true).toString(16),outOfBoundsThrowsRangeError:rangeError}});
+ await run('TypedArray view coherence',()=>{const b=new ArrayBuffer(16),u8=new Uint8Array(b),u32=new Uint32Array(b);u8[0]=0x78;u8[1]=0x56;u8[2]=0x34;u8[3]=0x12;const before=u32[0];u32[1]=0x0badcafe;return {byteLength:u8.byteLength,wordCount:u32.length,firstWordHex:before.toString(16),writeVisibleInBytes:u8[4]!==0||u8[5]!==0||u8[6]!==0||u8[7]!==0}});
+ await run('TypedArray range and alignment',()=>{let range=false,align=false;try{new Uint8Array(new ArrayBuffer(4),3,2)}catch(e){range=e instanceof RangeError}try{new Uint32Array(new ArrayBuffer(8),1)}catch(e){align=e instanceof RangeError}return {outOfRangeLengthThrows:range,misalignedOffsetThrows:align}});
+ await run('structuredClone transfer and detached view',()=>{const b=new ArrayBuffer(4);new Uint8Array(b).set([11,22,33,44]);const moved=structuredClone(b,{transfer:[b]});let detachedLength=0,detachedReadThrows=false;try{detachedLength=new Uint8Array(b).byteLength}catch(e){detachedReadThrows=true}return {receiverBytes:Array.from(new Uint8Array(moved)),senderByteLength:b.byteLength,detachedViewByteLength:detachedLength,detachedViewThrows:detachedReadThrows}});
+ await run('resizable buffer feature presence',()=>({arrayBufferResize:typeof ArrayBuffer.prototype.resize==='function',maxByteLengthProperty:'maxByteLength' in ArrayBuffer.prototype,sharedArrayBufferGrow:typeof SharedArrayBuffer!=='undefined'&&typeof SharedArrayBuffer.prototype.grow==='function'}));
+ await run('WeakRef and FinalizationRegistry semantics',()=>{if(typeof WeakRef!=='function'||typeof FinalizationRegistry!=='function')return {weakRef:typeof WeakRef==='function',finalizationRegistry:typeof FinalizationRegistry==='function'};let target={marker:314};const ref=new WeakRef(target);const first=ref.deref();const registry=new FinalizationRegistry(()=>{});registry.register(target,'probe');target=null;return {weakRefAvailable:true,finalizationRegistryAvailable:true,immediateDerefMarker:first&&first.marker,collectionTimingNotAsserted:true}});
+ r.note='A passing result confirms only the tested JavaScript semantics in this page context. GC finalization is intentionally not awaited or treated as deterministic.';
+ show();
+})().catch(e=>{document.getElementById('out').textContent='FATAL: '+String(e)});
+</script>
