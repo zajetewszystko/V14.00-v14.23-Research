@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width,initial-scale=1'>
+<title>PS5 14.10 — runtime semantics diagnostics</title>
+<style>body{font:17px sans-serif;margin:22px;background:#10131a;color:#eee}h1{font-size:22px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#202632;padding:14px;border-radius:8px;font-size:13px}</style>
+<h1>PS5 14.10 — runtime semantics diagnostics</h1>
+<p>Read-only JavaScript/API behavior checks. No exploit, memory access, or system changes.</p>
+<pre id='out'>Running checks...</pre>
+<script>
+(async()=>{const r={ua:navigator.userAgent,tests:{}};const t=r.tests;
+try{const a={x:1n,m:new Map([['k',7]]),arr:new Uint8Array([1,2,3])};a.self=a;const b=structuredClone(a);t.structuredClone={available:true,bigint:b.x===1n,map:b.m.get('k')===7,typedArray:Array.from(b.arr).join(',')==='1,2,3',cycle:b.self===b}}catch(e){t.structuredClone={available:typeof structuredClone==='function',error:String(e)}}
+try{const a=new BigInt64Array(2);a[0]=1234567890123n;t.bigIntTypedArray={available:true,roundTrip:a[0]===1234567890123n,bytes:a.byteLength}}catch(e){t.bigIntTypedArray={available:typeof BigInt64Array!=='undefined',error:String(e)}}
+try{const a=new Int32Array([4]);const before=a[0];const old=Atomics.add(a,0,3);t.atomicsLocalArray={available:true,before,returned:old,after:a[0]}}catch(e){t.atomicsLocalArray={available:typeof Atomics!=='undefined',error:String(e)}}
+try{const a=new ArrayBuffer(8);new Uint8Array(a).set([9,8,7,6]);const result=await new Promise(resolve=>{const u=URL.createObjectURL(new Blob(['onmessage=e=>postMessage({length:e.data.byteLength,bytes:Array.from(new Uint8Array(e.data)).join(",")})'],{type:'text/javascript'}));const w=new Worker(u);const timer=setTimeout(()=>{w.terminate();URL.revokeObjectURL(u);resolve({status:'timeout'})},2000);w.onmessage=e=>{clearTimeout(timer);w.terminate();URL.revokeObjectURL(u);resolve({status:'ok',...e.data})};w.onerror=e=>{clearTimeout(timer);w.terminate();URL.revokeObjectURL(u);resolve({status:'error',message:e.message})};w.postMessage(a,[a])});t.workerTransfer={result,mainBufferByteLengthAfterTransfer:a.byteLength,detached:a.byteLength===0}}catch(e){t.workerTransfer={error:String(e)}}
+try{const data=new TextEncoder().encode('abc');const digest=await crypto.subtle.digest('SHA-256',data);t.cryptoDigest={available:true,sha256:Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,'0')).join('')}}catch(e){t.cryptoDigest={available:!!(crypto&&crypto.subtle),error:String(e)}}
+try{t.messageChannel=await new Promise(resolve=>{const c=new MessageChannel();const timer=setTimeout(()=>{c.port1.close();c.port2.close();resolve({status:'timeout'})},1000);c.port1.onmessage=e=>{clearTimeout(timer);c.port1.close();c.port2.close();resolve({status:'ok',value:e.data})};c.port2.postMessage('channel-ok')})}catch(e){t.messageChannel={error:String(e)}}
+try{t.mutationObserver=await new Promise(resolve=>{const el=document.createElement('div');const o=new MutationObserver(list=>{o.disconnect();resolve({status:'ok',records:list.length,attributeName:list[0]&&list[0].attributeName})});o.observe(el,{attributes:true});el.setAttribute('data-probe','1');setTimeout(()=>{o.disconnect();resolve({status:'timeout'})},500)})}catch(e){t.mutationObserver={error:String(e)}}
+t.presence={structuredClone:typeof structuredClone==='function',bigInt64Array:typeof BigInt64Array==='function',messageChannel:typeof MessageChannel==='function',mutationObserver:typeof MutationObserver==='function',cryptoSubtle:!!(crypto&&crypto.subtle)};
+t.note='Behavioral compatibility checks in this page context only; not memory-safety or exploit tests.';
+document.getElementById('out').textContent=JSON.stringify(r,null,2);
+})();
+</script>
