@@ -1,0 +1,85 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PS5 14.10 FontFaceSet standalone semantics</title>
+<pre id="out">RUNNING</pre>
+<script>
+(async function () {
+  'use strict';
+  var run = 'FFS' + Date.now().toString(36);
+  var family = 'Codex1410-' + run;
+  var result = {
+    test: 'fontfaceset-standalone-delete-semantics-v1',
+    run: run,
+    ua: navigator.userAgent,
+    started: new Date().toISOString(),
+    events: []
+  };
+  var out = document.getElementById('out');
+  function mark(event, data) {
+    var row = { event: event, t: new Date().toISOString() };
+    if (data) Object.keys(data).forEach(function (key) { row[key] = data[key]; });
+    result.events.push(row);
+    out.textContent = JSON.stringify(result, null, 2);
+  }
+  async function finish() {
+    result.done = true;
+    result.ended = new Date().toISOString();
+    out.textContent = JSON.stringify(result, null, 2);
+    try {
+      var response = await fetch('/result?run=' + encodeURIComponent(run), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(result),
+        cache: 'no-store'
+      });
+      mark('POST_COMPLETE', { httpStatus: response.status });
+    } catch (error) {
+      mark('POST_FAILED', { name: error.name, message: error.message });
+    }
+  }
+
+  try {
+    var face = new FontFace(family, 'local("Arial")');
+    mark('CONSTRUCTED', { status: face.status, family: face.family });
+    document.fonts.add(face);
+    mark('ADDED', { has: document.fonts.has(face), status: face.status });
+
+    try {
+      await face.load();
+      mark('LOAD_RESOLVED', { status: face.status, has: document.fonts.has(face) });
+    } catch (error) {
+      mark('LOAD_REJECTED', {
+        status: face.status,
+        name: error.name,
+        message: String(error.message || error)
+      });
+    }
+
+    var deleted = document.fonts.delete(face);
+    mark('DELETED', {
+      returned: deleted,
+      has: document.fonts.has(face),
+      status: face.status
+    });
+
+    document.fonts.add(face);
+    mark('READDED', {
+      has: document.fonts.has(face),
+      sameObject: Array.from(document.fonts).indexOf(face) !== -1,
+      status: face.status
+    });
+
+    var deletedAgain = document.fonts.delete(face);
+    mark('DELETED_AGAIN', {
+      returned: deletedAgain,
+      has: document.fonts.has(face),
+      status: face.status
+    });
+  } catch (error) {
+    mark('FATAL', { name: error.name, message: String(error.message || error) });
+  }
+
+  await finish();
+})();
+</script>
